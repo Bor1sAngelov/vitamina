@@ -110,11 +110,15 @@ function initSupabaseSync(){
     if(!supabaseNamespace) throw new Error("Supabase SDK не е зареден");
     supabaseClient = supabaseNamespace.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     supabaseReady = true;
-    loadOrdersFromSupabase();
-    attachOrderingPausedListener(()=>{});
-    pullSoupScheduleAndRefresh();
-    attachSoupScheduleListener(()=>{});
-    loadApplicationsFromSupabase();
+    pullSoupScheduleAndRefresh(); // първо супите — те не зависят от останалото
+    // Всяка част е отделно, за да не спре цялата синхронизация една грешка (напр. WebSocket на iPhone)
+    [loadOrdersFromSupabase,
+     ()=>attachOrderingPausedListener(()=>{}),
+     ()=>attachSoupScheduleListener(()=>{}),
+     loadApplicationsFromSupabase].forEach(step=>{
+      try{ const r = step(); if(r && typeof r.catch === "function") r.catch(e=>console.warn("Supabase стъпка:", e)); }
+      catch(e){ console.warn("Supabase стъпка:", e); }
+    });
   }catch(err){
     console.warn("Supabase не се инициализира:", err);
     supabaseReady = false;
@@ -233,8 +237,68 @@ function attachSupabaseOrdersListener(onChange){
     .subscribe();
 }
 
+/* Пазене на разписанието на супите в паметта на браузъра. Снимките са
+   вградени като текст и го правят голямо — iPhone (Safari) позволява два
+   пъти по-малко място от другите браузъри. Ако пълният вариант не се
+   събира, пазим облекчен (без вградените снимки), а пълният остава в
+   паметта на страницата (виж setLiveSoupSchedule). Никога не хвърля грешка. */
+function stripSoupPhotos(schedule){
+  const out = {};
+  Object.keys(schedule || {}).forEach(day=>{
+    out[day] = (schedule[day] || []).map(sp => ({
+      ...sp, photo: String(sp.photo || "").indexOf("data:") === 0 ? "" : (sp.photo || ""),
+    }));
+  });
+  return out;
+}
+/* Свива снимка (вградена като текст) до разумен размер преди запис.
+   Снимка от телефон е няколко мегабайта и прави менюто със супи огромно
+   за всички клиенти. Ако свиването не успее, връща оригинала. */
+function shrinkImageDataUrl(dataUrl, maxSide, quality){
+  maxSide = maxSide || 700; quality = quality || 0.78;
+  return new Promise((resolve)=>{
+    try{
+      const img = new Image();
+      img.onload = ()=>{
+        try{
+          const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio));
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const out = canvas.toDataURL("image/jpeg", quality);
+          resolve(out && out.length < dataUrl.length ? out : dataUrl);
+        }catch(e){ resolve(dataUrl); }
+      };
+      img.onerror = ()=> resolve(dataUrl);
+      img.src = dataUrl;
+    }catch(e){ resolve(dataUrl); }
+  });
+}
+const SOUP_PHOTO_MAX_CHARS = 150000; // над това (≈110 KB) снимката се свива при запазване
+function cacheSoupSchedule(schedule){
+  if(!schedule) return;
+  try{ setLiveSoupSchedule(JSON.parse(JSON.stringify(schedule))); }catch(e){ setLiveSoupSchedule(schedule); }
+  let full = "";
+  try{ full = JSON.stringify(schedule); }catch(e){ return; }
+  soupDebugInfo.size = full.length;
+  try{
+    localStorage.setItem(SOUP_SCHEDULE_KEY, full);
+    soupDebugInfo.cache = "пълен запис в паметта: ОК";
+    return;
+  }catch(e){ /* няма място — пробваме облекчения вариант */ }
+  try{
+    try{ localStorage.removeItem(SOUP_SCHEDULE_KEY); }catch(e2){}
+    localStorage.setItem(SOUP_SCHEDULE_KEY, JSON.stringify(stripSoupPhotos(schedule)));
+    soupDebugInfo.cache = "само облекчен запис (без снимки) — паметта на телефона е малка";
+  }catch(e){
+    soupDebugInfo.cache = "запис в паметта НЕУСПЕШЕН (екранът ползва живите данни)";
+  }
+}
 async function saveWeeklySoupSchedule(schedule){
-  localStorage.setItem(SOUP_SCHEDULE_KEY, JSON.stringify(schedule));
+  cacheSoupSchedule(schedule);
   if(!supabaseReady || !supabaseClient) return;
   const { error } = await supabaseClient
     .from("settings")
@@ -248,15 +312,35 @@ async function saveWeeklySoupSchedule(schedule){
 function noCacheSelect(columns){
   return columns + ",nc" + Date.now() + Math.floor(Math.random() * 1000000) + ":key";
 }
+/* Директно четене на една стойност от таблица "settings" (меню на супите,
+   изчерпани супи). Работи БЕЗ Supabase SDK-то, WebSocket и без кеш на
+   браузъра — така, дори на iPhone да не се зареди SDK-то от CDN или да
+   прекъсне връзката за живо обновяване, супите пак се вземат пресни. */
+let soupDebugInfo = { lastKey:null, status:"още няма заявка", at:null, bytes:0, size:0, cache:"още не е записвано" };
+async function fetchSettingValue(key){
+  if(typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined" || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
+  const url = SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/settings?select=" + noCacheSelect("value") + "&key=eq." + encodeURIComponent(key);
+  const headers = { apikey: SUPABASE_ANON_KEY };
+  if(String(SUPABASE_ANON_KEY).indexOf("eyJ") === 0) headers.Authorization = "Bearer " + SUPABASE_ANON_KEY;
+  const controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const timer = controller ? setTimeout(()=>controller.abort(), 20000) : null;
+  soupDebugInfo.lastKey = key; soupDebugInfo.status = "изчакване..."; soupDebugInfo.at = new Date().toISOString(); soupDebugInfo.bytes = 0;
+  try{
+    const res = await fetch(url, { cache:"no-store", headers, signal: controller ? controller.signal : undefined });
+    soupDebugInfo.status = "HTTP " + res.status;
+    if(!res.ok) return null;
+    const rows = await res.json();
+    soupDebugInfo.bytes = (Array.isArray(rows) && rows[0]) ? JSON.stringify(rows[0].value || "").length : 0;
+    return (Array.isArray(rows) && rows[0] && rows[0].value) ? rows[0].value : null;
+  }catch(err){
+    soupDebugInfo.status = "грешка: " + (err && err.name ? err.name : "неизвестна");
+    return null;
+  }finally{
+    if(timer) clearTimeout(timer);
+  }
+}
 async function getSoupScheduleFromSupabase(){
-  if(!supabaseReady || !supabaseClient) return null;
-  const { data, error } = await supabaseClient
-    .from("settings")
-    .select(noCacheSelect("value"))
-    .eq("key", "soupSchedule")
-    .single();
-  if(error || !data) return null;
-  return data.value || null;
+  return fetchSettingValue("soupSchedule");
 }
 function attachSoupScheduleListener(onChange){
   if(!supabaseReady || !supabaseClient || soupScheduleSubscription) return;
@@ -264,9 +348,9 @@ function attachSoupScheduleListener(onChange){
     .channel("soup_schedule_changes")
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, async () => {
       const schedule = await getSoupScheduleFromSupabase();
-      if(schedule) localStorage.setItem(SOUP_SCHEDULE_KEY, JSON.stringify(schedule));
+      if(schedule) cacheSoupSchedule(schedule);
       const soldOut = await getSoupsSoldOutFromSupabase();
-      if(soldOut) localStorage.setItem(SOUPS_SOLDOUT_KEY, JSON.stringify(soldOut));
+      if(soldOut) cacheSoupsSoldOut(soldOut);
       refreshSoupsIfChanged();
       if(schedule && typeof onChange === "function") onChange(schedule);
     })
@@ -281,8 +365,16 @@ function attachSoupScheduleListener(onChange){
    праща събитие "vitamina:soups-updated" и всяка страница прерисува
    своите супи. */
 let renderedSoupSignature = null;
+function quickTextHash(str){
+  // кратък отпечатък на дълъг текст (снимките са милиони знаци) — дължина + проби по цялата дължина
+  const t = String(str || "");
+  let h = t.length;
+  const step = Math.max(1, Math.floor(t.length / 200));
+  for(let i = 0; i < t.length; i += step) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return t.length + ":" + h;
+}
 function soupsSignature(){
-  return JSON.stringify({ soups: getTodaysSoups().map(s=>[s.name, s.photo || ""]), soldOut: areSoupsSoldOut() });
+  return JSON.stringify({ soups: getTodaysSoups().map(s=>[s.name, quickTextHash(s.photo)]), soldOut: areSoupsSoldOut() });
 }
 function refreshSoupsIfChanged(){
   const sig = soupsSignature();
@@ -302,13 +394,38 @@ async function pullSoupScheduleAndRefresh(){
   return soupPullInFlight;
 }
 async function pullSoupScheduleAndRefreshNow(){
+  // Всяка стъпка е отделна — грешка в едната (напр. пълна памет на iPhone) не спира другата
   try{
     const schedule = await getSoupScheduleFromSupabase();
-    if(schedule) localStorage.setItem(SOUP_SCHEDULE_KEY, JSON.stringify(schedule));
+    if(schedule) cacheSoupSchedule(schedule);
+  }catch(err){ /* без връзка — оставаме на записаното */ }
+  try{
     const soldOut = await getSoupsSoldOutFromSupabase();
-    if(soldOut) localStorage.setItem(SOUPS_SOLDOUT_KEY, JSON.stringify(soldOut));
+    if(soldOut) cacheSoupsSoldOut(soldOut);
   }catch(err){ /* без връзка — оставаме на записаното */ }
   refreshSoupsIfChanged();
+}
+
+/* Диагностика, видима само ако в адреса има ?soupdebug=1 (иначе нищо не
+   се показва). Помага да се види какво точно получава конкретно устройство. */
+function showSoupDebugIfRequested(){
+  if(String(location.search).indexOf("soupdebug") === -1) return;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:6px;right:6px;bottom:6px;z-index:99999;background:#111;color:#9f9;font:11px/1.4 monospace;padding:8px 10px;border-radius:8px;opacity:.93;white-space:pre-wrap;";
+  document.body.appendChild(box);
+  const tick = ()=>{
+    let cache = "няма";
+    try{ const c = JSON.parse(localStorage.getItem(SOUP_SCHEDULE_KEY)); if(c) cache = JSON.stringify(c[new Date().getDay()] || []).slice(0,120); }catch(e){ cache = "грешка"; }
+    box.textContent =
+      "версия на скрипта: 20261017-quota\n" +
+      "размер на менюто със супи: " + soupDebugInfo.size + " знака | " + soupDebugInfo.cache + "\n" +
+      "SDK зареден: " + (typeof supabase !== "undefined") + " | клиент: " + supabaseReady + "\n" +
+      "последна заявка: " + soupDebugInfo.status + " (" + soupDebugInfo.lastKey + ", " + soupDebugInfo.bytes + " байта)\n" +
+      "кога: " + (soupDebugInfo.at || "-") + "\n" +
+      "днес на екрана: " + soupsSignature().slice(0,160) + "\n" +
+      "записано в паметта: " + cache;
+  };
+  tick(); setInterval(tick, 1000);
 }
 
 /* ---- Супите са изчерпани (бутон в админ панела) ----
@@ -319,15 +436,20 @@ const SOUPS_SOLDOUT_KEY = "vitamina_soups_soldout_v1";
 function soupDateKey(d = new Date()){
   return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
 }
+let soupsSoldOutLive = null; // последната стойност от базата, пазена и в паметта на страницата
+function cacheSoupsSoldOut(value){
+  soupsSoldOutLive = value || null;
+  try{ localStorage.setItem(SOUPS_SOLDOUT_KEY, JSON.stringify(value)); }catch(e){ /* пълна памет — важи живата стойност */ }
+}
 function areSoupsSoldOut(){
   try{
-    const v = JSON.parse(localStorage.getItem(SOUPS_SOLDOUT_KEY));
+    const v = soupsSoldOutLive || JSON.parse(localStorage.getItem(SOUPS_SOLDOUT_KEY));
     return !!v && v.soldOut === true && v.date === soupDateKey();
   }catch(e){ return false; }
 }
 function setSoupsSoldOut(soldOut){
   const value = { soldOut: !!soldOut, date: soupDateKey() };
-  localStorage.setItem(SOUPS_SOLDOUT_KEY, JSON.stringify(value));
+  cacheSoupsSoldOut(value);
   refreshSoupsIfChanged();
   if(!supabaseReady || !supabaseClient) return;
   supabaseClient
@@ -338,14 +460,7 @@ function setSoupsSoldOut(soldOut){
     });
 }
 async function getSoupsSoldOutFromSupabase(){
-  if(!supabaseReady || !supabaseClient) return null;
-  const { data, error } = await supabaseClient
-    .from("settings")
-    .select(noCacheSelect("value"))
-    .eq("key", "soupsSoldOut")
-    .single();
-  if(error || !data) return null;
-  return data.value || null;
+  return fetchSettingValue("soupsSoldOut");
 }
 
 function isOrderingPausedByAdmin(){
@@ -2845,7 +2960,7 @@ function initAdmin(){
           const file = e.target.files && e.target.files[0];
           if(!file) return;
           const reader = new FileReader();
-          reader.onload = ()=>{ working[d][idx].photo = reader.result; render(); };
+          reader.onload = async ()=>{ working[d][idx].photo = await shrinkImageDataUrl(reader.result); render(); };
           reader.readAsDataURL(file);
         });
         entry.querySelector("[data-remove-soup]").addEventListener("click", ()=>{
@@ -2862,8 +2977,20 @@ function initAdmin(){
         });
       });
       document.getElementById("soupScheduleSaveBtn").addEventListener("click", async ()=>{
+        // Свиваме вече качени големи снимки, за да е лесно менюто за всички телефони
+        let shrunk = 0;
+        for(const day of Object.keys(working)){
+          for(const sp of (working[day] || [])){
+            if(sp.photo && String(sp.photo).indexOf("data:") === 0 && sp.photo.length > SOUP_PHOTO_MAX_CHARS){
+              const before = sp.photo.length;
+              sp.photo = await shrinkImageDataUrl(sp.photo);
+              if(sp.photo.length < before) shrunk++;
+            }
+          }
+        }
         await saveWeeklySoupSchedule(working);
-        showToast("Менюто със супи е запазено.");
+        showToast(shrunk ? `Менюто със супи е запазено. Свихме ${shrunk} голям${shrunk>1?"и":"а"} снимк${shrunk>1?"и":"а"}, за да се зарежда бързо.` : "Менюто със супи е запазено.");
+        if(shrunk) render();
       });
     }
     render();
@@ -3038,6 +3165,8 @@ function initViewer(){
 document.addEventListener("DOMContentLoaded", ()=>{
   renderedSoupSignature = soupsSignature();
   initSupabaseSync();
+  pullSoupScheduleAndRefresh(); // и без SDK — директна заявка (виж fetchSettingValue)
+  showSoupDebugIfRequested();
   initNav();
   initLeafField();
   initHome();

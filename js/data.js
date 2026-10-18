@@ -44,7 +44,7 @@ const CONTACT_INFO = {
    автоматично. */
 const WORKING_HOURS = {
   0: { open: "10:00", close: "17:00" }, // неделя
-  1: { open: "06:00", close: "19:00" }, // понеделник
+  1: { open: "09:00", close: "19:00" }, // понеделник
   2: { open: "09:00", close: "19:00" }, // вторник
   3: { open: "09:00", close: "19:00" }, // сряда
   4: { open: "09:00", close: "19:00" }, // четвъртък
@@ -514,7 +514,14 @@ const SOUP_SCHEDULE_KEY = "vitamina_soup_schedule_v1";
 /* Чете разписанието от localStorage (записано от админ панела); ако
    още няма запазено, връща стойностите по подразбиране отгоре. Липсващи
    дни в записаното разписание се допълват от подразбиращите се. */
+/* Най-пресният ПЪЛЕН вариант на разписанието, получен от базата. Пази се
+   и в паметта на страницата, защото localStorage може да откаже запис —
+   особено на iPhone, където е по-малък, а снимките на супите са вградени
+   в разписанието и го правят голямо. Така екранът винаги показва новото. */
+let soupScheduleLive = null;
+function setLiveSoupSchedule(schedule){ soupScheduleLive = schedule || null; }
 function getWeeklySoupSchedule(){
+  if(soupScheduleLive) return { ...DEFAULT_WEEKLY_SOUP_SCHEDULE, ...soupScheduleLive };
   try{
     const raw = localStorage.getItem(SOUP_SCHEDULE_KEY);
     if(!raw) return DEFAULT_WEEKLY_SOUP_SCHEDULE;
