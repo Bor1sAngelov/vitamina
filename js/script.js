@@ -1282,7 +1282,7 @@ function buildTodaysSoupMenuItems(){
     soldOut: soldOutNow,
     id: "soup-today-" + i,
     name: s.name,
-    price: SOUP_PRICE,
+    price: soupPriceFor(s.name),
     weight: "300 мл.",
     desc: "",
     photo: s.photo || "",

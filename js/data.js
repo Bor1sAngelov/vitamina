@@ -546,6 +546,13 @@ function getTodayDateString(){
 /* Цени (лева — виж бележката горе за EUR_RATE/fmt): супа 2.20 €,
    таратор 2.80 €, добавка ядки към таратора 0.60 €. */
 const SOUP_PRICE = 4.30;
+/* Крем супите от гъби и от броколи са на 2.80 € (5.48 лв.); всички
+   останали супи си остават на SOUP_PRICE. Разпознават се по името
+   (редактира се от админ панела), без значение от главни/малки букви. */
+const SOUP_PRICE_MUSHROOM_BROCCOLI = 5.48;
+function soupPriceFor(name){
+  return /крем.*(гъби|броколи)/i.test(String(name || "")) ? SOUP_PRICE_MUSHROOM_BROCCOLI : SOUP_PRICE;
+}
 const TARATOR_PRICE = 5.48;
 const TARATOR_NUTS_ADDON_PRICE = 1.17;
 const MAX_INGREDIENT_QTY = 4;
