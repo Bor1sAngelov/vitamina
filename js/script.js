@@ -1282,7 +1282,7 @@ function buildTodaysSoupMenuItems(){
     soldOut: soldOutNow,
     id: "soup-today-" + i,
     name: s.name,
-    price: soupPriceFor(s.name),
+    price: SOUP_PRICE,
     weight: "300 мл.",
     desc: "",
     photo: s.photo || "",
@@ -1459,8 +1459,14 @@ function initMenu(){
     /* Коригира цената на съставка според избрания размер. Само салатата
        поддържа "малка" версия; яйце и авокадо не могат да се разполовят,
        затова остават на пълна цена дори при малка салата. */
+    /* Половин порция: при малка салата, а в бургера — винаги (за всичко,
+       което не е в noHalfIds). */
+    function isHalved(ing){
+      const on = (builder.hasSmallSize && size === "small") || builder.halveAllExceptNoHalf === true;
+      return on && !(builder.noHalfIds && builder.noHalfIds.includes(ing.id));
+    }
     function ingPrice(ing){
-      if(builder.hasSmallSize && size === "small" && !(builder.noHalfIds && builder.noHalfIds.includes(ing.id))){
+      if(isHalved(ing)){
         // Половин доза = половин цена, ОСВЕН за съставките, чиято пълна
         // доза е 0.70 € (1.37 лв) — при тях половин доза е фиксирана на
         // 0.40 € (0.78 лв), а не математическата половина (0.35 €).
@@ -1470,7 +1476,7 @@ function initMenu(){
       return ing.price;
     }
     function ingNut(ing){
-      if(builder.hasSmallSize && size === "small" && ing.nut && !(builder.noHalfIds && builder.noHalfIds.includes(ing.id))){
+      if(isHalved(ing) && ing.nut){
         return { kcal: ing.nut.kcal/2, p: ing.nut.p/2, c: ing.nut.c/2, f: ing.nut.f/2 };
       }
       return ing.nut;
@@ -1997,7 +2003,7 @@ function getLastOrderForReorder(){
 function priceBuilderRecipe(recipe){
   const builder = recipe && BUILDERS[recipe.type];
   if(!builder) return null;
-  const small = !!(builder.hasSmallSize && recipe.size === "small");
+  const small = !!(builder.hasSmallSize && recipe.size === "small") || builder.halveAllExceptNoHalf === true;
   const noHalf = builder.noHalfIds || [];
   let total = 0, count = 0;
   const sel = recipe.sel || {};
@@ -2065,6 +2071,11 @@ function resolveReorderLines(order){
     } else if(l.id && menuMap[l.id]){
       const m = menuMap[l.id];
       r = { id:l.id, name:m.name, details:"", nut:m.nut, note:l.note || "", price:m.price };
+    } else if(l.id && /-size1$/.test(String(l.id)) && /500/.test(String(l.name)) && menuMap[String(l.id).replace(/-size1$/, "")]){
+      // смутитата вече са само 500 мл — старите поръчки на 500 мл се връщат като такива
+      const bid = String(l.id).replace(/-size1$/, "");
+      const m = menuMap[bid];
+      r = { id:bid, name:m.name, details:"", nut:m.nut, note:l.note || "", price:m.price };
     }
     if(r){ r.qty = qty; available.push(r); }
     else unavailable.push(l.name);

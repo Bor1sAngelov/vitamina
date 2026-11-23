@@ -299,25 +299,13 @@ const MENU_DATA = [
 
   { category:"Смути", icon:"🥤", items:[
     { id:"sm1", name:"Зелено смути",         photo:"img/smoothies/zeleno-smuti.jpg", desc:"Спанак, банан, ананас, чия и бадемово мляко.",
-      sizes:[
-        { label:"350 мл.", price:8.02, nut:{kcal:210,p:5,c:36,f:6} },
-        { label:"500 мл.", price:9.58, nut:{kcal:300,p:7,c:52,f:8}, isDefault:true },
-      ] },
+      weight:"500 мл.", price:11.54, nut:{kcal:300,p:7,c:52,f:8} },
     { id:"sm2", name:"Смути „Розова мечта“", photo:"img/smoothies/rozova-mechta.jpg", desc:"Малини, ягоди, ябълка, йогурт и мед.",
-      sizes:[
-        { label:"350 мл.", price:7.63, nut:{kcal:217,p:5,c:42,f:3} },
-        { label:"500 мл.", price:9.00, nut:{kcal:310,p:7,c:60,f:4}, isDefault:true },
-      ] },
+      weight:"500 мл.", price:11.54, nut:{kcal:310,p:7,c:60,f:4} },
     { id:"sm3", name:"Смути „Енерджи“",      photo:"img/smoothies/energy.jpg", desc:"Банан, овесени ядки, бадеми, прясно мляко, канела и мед.",
-      sizes:[
-        { label:"350 мл.", price:7.63, nut:{kcal:273,p:8,c:42,f:8} },
-        { label:"500 мл.", price:9.00, nut:{kcal:390,p:12,c:60,f:12}, isDefault:true },
-      ] },
+      weight:"500 мл.", price:10.76, nut:{kcal:390,p:12,c:60,f:12} },
     { id:"sm4", name:"Детокс смути",         photo:"img/smoothies/Detoks.jpg", desc:"Магданоз, краставица, спанак, морков и филтрирана вода.",
-      sizes:[
-        { label:"350 мл.", price:7.04, nut:{kcal:91,p:2,c:18,f:1} },
-        { label:"500 мл.", price:8.61, nut:{kcal:130,p:3,c:26,f:1}, isDefault:true },
-      ] },
+      weight:"500 мл.", price:9.78, nut:{kcal:130,p:3,c:26,f:1} },
   ]},
 
   { category:"Фреш", icon:"🍊", items:[
@@ -466,9 +454,18 @@ const BUILDERS = {
     icon:"🍔",
     intro:"Хлебчето е избрано автоматично — добави и други съставки по избор. Минималната стойност за бургер е 4.20 €.",
     minPrice:4.20,
-    hasDressing:false,
+    hasDressing:true,
+    dressings: DIY_DRESSING_OPTIONS,
     ingredients: [DIY_BREAD_WHEAT, ...DIY_INGREDIENTS],
     defaultSelected: [DIY_BREAD_WHEAT.id],
+    /* В бургера всички съставки са на половин порция (цена и калории/макроси
+       наполовина: 0.70 € -> 0.40 €, 1.00 € -> 0.50 €), с изключение на тези
+       по-долу: месата (пиле, шунка, бекон), всички сирена, печената чушка и
+       самото хлебче. Дресингите са отделни и никога не се разполовяват. */
+    halveAllExceptNoHalf:true,
+    noHalfIds:["i-chicken","i-ham","i-bacon",
+               "i-cheese","i-kashkaval","i-emmental","i-cheddar","i-mozzarella","i-parmesan",
+               "i-roastpep","i-bread-wheat"],
     finishLabel:"Добави бургера в количката",
   },
 };
@@ -543,16 +540,9 @@ function getTodayDateString(){
   return new Date().toLocaleDateString("bg-BG", { day:"numeric", month:"long" });
 }
 
-/* Цени (лева — виж бележката горе за EUR_RATE/fmt): супа 2.20 €,
+/* Цени (лева — виж бележката горе за EUR_RATE/fmt): супа 3.00 €,
    таратор 2.80 €, добавка ядки към таратора 0.60 €. */
-const SOUP_PRICE = 4.30;
-/* Крем супите от гъби и от броколи са на 2.80 € (5.48 лв.); всички
-   останали супи си остават на SOUP_PRICE. Разпознават се по името
-   (редактира се от админ панела), без значение от главни/малки букви. */
-const SOUP_PRICE_MUSHROOM_BROCCOLI = 5.48;
-function soupPriceFor(name){
-  return /крем.*(гъби|броколи)/i.test(String(name || "")) ? SOUP_PRICE_MUSHROOM_BROCCOLI : SOUP_PRICE;
-}
+const SOUP_PRICE = 5.87;
 const TARATOR_PRICE = 5.48;
 const TARATOR_NUTS_ADDON_PRICE = 1.17;
 const MAX_INGREDIENT_QTY = 4;
