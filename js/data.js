@@ -248,7 +248,7 @@ const MENU_DATA = [
   { category:"Салати", icon:"🥗", items:[
     { id:"sal1", photo:"img/salads/fines.jpg",  name:"Финес",     price:8.80, weight:"480 г", desc:"Зелена салата, краставица, морков, зеле, царевица, копър и кашкавал.", nut:{kcal:442,p:24,c:39,f:23}, smallSize:{ weight:"300 г", price:7.43 } },
     { id:"sal2", photo:"img/salads/izobilie.jpg",  name:"Изобилие",  price:9.39, weight:"550 г", desc:"Домат, паста, пилешко филе, зелена салата, авокадо, магданоз и чушка.", nut:{kcal:371,p:36,c:58,f:8}, smallSize:{ weight:"350 г", price:7.43 } },
-    { id:"sal3", photo:"img/salads/balgarka.jpg",  name:"Българка",  price:8.80, weight:"520 г", desc:"Зелена салата, домат, краставица, сирене, маслини и магданоз.", nut:{kcal:465,p:18,c:36,f:19}, smallSize:{ weight:"320 г", price:7.43 } },
+    { id:"sal3", photo:"img/salads/balgarka.jpg",  name:"Българка",  price:8.80, weight:"520 г", desc:"Зелена салата, домат, краставица, сирене, маслини, магданоз и крутони.", nut:{kcal:465,p:18,c:36,f:19}, smallSize:{ weight:"320 г", price:7.43 } },
     { id:"sal4", photo:"img/salads/vitamina.jpg",  name:"Витамина",  price:8.21, weight:"400 г", desc:"Цвекло, морков, зелена ябълка, чесън и копър.", nut:{kcal:366,p:8,c:60,f:15}, smallSize:{ weight:"250 г", price:7.43 } },
     { id:"sal5", photo:"img/salads/efekt.jpg",  name:"Ефект",     price:9.58, weight:"450 г", desc:"Домат, зеле, цвекло, маслини, плочка сирене с магданозено песто, копър и тиквено семе.", nut:{kcal:581,p:23,c:34,f:33}, smallSize:{ weight:"300 г", price:7.43 } },
     { id:"sal6", photo:"img/salads/papagal.jpg",  name:"Папагал",   price:10.95, weight:"480 г", desc:"Домат, краставица, чушка, авокадо, спанак, морков, киноа, нар, магданоз и пресен лук.", nut:{kcal:265,p:10,c:48,f:5}, smallSize:{ weight:"300 г", price:8.41 } },
@@ -267,7 +267,7 @@ const MENU_DATA = [
     { id:"dr3",  name:"Магданозен дресинг",price:0.78, desc:"Магданоз, сол, чесън, оцет, олио и захар.", nut:{kcal:65,p:1,c:4,f:5} },
     { id:"dr4",  name:"Дресинг Дженовезе", price:2.35, desc:"Босилек, чесън, зехтин, сол, индийско кашу и пармезан.", nut:{kcal:163,p:3,c:3,f:16} },
     { id:"dr5",  name:"Медена горчица",    price:1.17, desc:"Горчица, мед, олио, оцет и сол.", nut:{kcal:424,p:2,c:11,f:41} },
-    { id:"dr6",  name:"Авокадо дресинг",   price:1.17, desc:"Авокадо, лимонов сок, майонеза, кисело мляко, сол и черен пипер.", nut:{kcal:88,p:1,c:2,f:8} },
+    { id:"dr6",  name:"Авокадо дресинг",   price:1.56, desc:"Авокадо, лимонов сок, майонеза, кисело мляко, сол и черен пипер.", nut:{kcal:88,p:1,c:2,f:8} },
     { id:"dr7",  name:"Фреш лимон",        price:0.59, desc:"Прясно изцеден лимонов сок.", nut:{kcal:5,p:0,c:1,f:0} },
     { id:"dr8",  name:"Хумус",             price:1.17, desc:"Нахут, тахан, лимонов сок и подправки.", nut:{kcal:147,p:3,c:9,f:12} },
     { id:"dr9",  name:"Сладък тахан",      price:1.56, desc:"Пълнозърнест тахан с мед.", nut:{kcal:140,p:3,c:10,f:10} },
@@ -311,8 +311,8 @@ const MENU_DATA = [
   { category:"Фреш", icon:"🍊", items:[
     { id:"fr1", name:"Портокал", photo:"img/Juice/Orange.jpeg", desc:"Прясно изцеден портокалов сок.",
       sizes:[
-        { label:"300 мл.", price:4.50,  nut:{kcal:126,p:2,c:28,f:0} },
-        { label:"500 мл.", price:6.45,  nut:{kcal:210,p:3,c:47,f:0}, isDefault:true },
+        { label:"300 мл.", price:5.09,  nut:{kcal:126,p:2,c:28,f:0} },
+        { label:"500 мл.", price:7.04,  nut:{kcal:210,p:3,c:47,f:0}, isDefault:true },
         { label:"1 л.",    price:13.10, nut:{kcal:420,p:6,c:94,f:0} },
       ] },
     { id:"fr2", name:"Ябълка", photo:"img/Juice/Apple.jpg", desc:"Прясно изцеден ябълков сок.",
